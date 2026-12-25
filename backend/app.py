@@ -3,7 +3,7 @@ from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
 from flask_bcrypt import Bcrypt
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
 import os
@@ -155,11 +155,6 @@ def add_medication():
         user_id = get_jwt_identity()
         data = request.get_json()
         
-        print("=" * 50)
-        print("RECEIVED DATA:", data)
-        print("USER ID:", user_id)
-        print("=" * 50)
-        
         end_date_value = None
         if data.get('end_date') and data['end_date'].strip():
             end_date_value = datetime.fromisoformat(data['end_date'])
@@ -213,6 +208,16 @@ def update_medication(med_id):
     medication.frequency = data.get('frequency', medication.frequency)
     medication.time_of_day = data.get('time_of_day', medication.time_of_day)
     medication.notes = data.get('notes', medication.notes)
+    try:
+        if 'start_date' in data:
+            medication.start_date = datetime.fromisoformat(data['start_date'])
+        if 'end_date' in data:
+            medication.end_date = datetime.fromisoformat(data['end_date']) if data['end_date'] else None
+        if medication.end_date and medication.end_date < medication.start_date:
+            raise ValueError('End date must be on or after the start date')
+    except (ValueError, TypeError):
+        db.session.rollback()
+        return jsonify({'error': 'Enter valid start and end dates'}), 400
     
     db.session.commit()
     
@@ -300,24 +305,41 @@ def check_interactions():
     return jsonify({'interactions': interactions}), 200
 
 
-@app.route('/api/adherence/log', methods=['POST'])
+@app.route('/api/adherence/log', methods=['GET', 'POST'])
 @jwt_required()
 def log_adherence():
     user_id = get_jwt_identity()
-    data = request.get_json()
-    
-    log = AdherenceLog(
-        user_id=user_id,
-        medication_id=data['medication_id'],
-        scheduled_time=datetime.fromisoformat(data['scheduled_time']),
-        taken_time=datetime.utcnow() if data['status'] == 'taken' else None,
-        status=data['status']
-    )
-    
-    db.session.add(log)
+    user_logs = AdherenceLog.query.filter_by(user_id=user_id)
+    if request.method == 'GET':
+        return jsonify([{
+            'medication_id': log.medication_id,
+            'scheduled_time': log.scheduled_time.isoformat(),
+            'status': log.status
+        } for log in user_logs.order_by(AdherenceLog.id).all()])
+
+    data = request.get_json() or {}
+    status = data.get('status')
+    if status not in ('taken', 'missed', 'skipped'):
+        return jsonify({'error': 'Choose a valid dose status'}), 400
+    medication = Medication.query.filter_by(id=data.get('medication_id'), user_id=user_id, active=True).first()
+    if not medication:
+        return jsonify({'error': 'Medication not found'}), 404
+    try:
+        scheduled_time = datetime.fromisoformat(data.get('scheduled_time'))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Enter a valid scheduled time'}), 400
+    if scheduled_time.tzinfo is not None:
+        scheduled_time = scheduled_time.astimezone(timezone.utc).replace(tzinfo=None)
+    log = user_logs.filter_by(medication_id=medication.id, scheduled_time=scheduled_time).order_by(AdherenceLog.id.desc()).first()
+    created = log is None
+    if created:
+        log = AdherenceLog(user_id=user_id, medication_id=medication.id, scheduled_time=scheduled_time)
+        db.session.add(log)
+    log.status = status
+    log.taken_time = datetime.utcnow() if status == 'taken' else None
     db.session.commit()
-    
-    return jsonify({'message': 'Adherence logged successfully'}), 201
+
+    return jsonify({'message': 'Adherence logged successfully'}), 201 if created else 200
 
 @app.route('/api/adherence/stats', methods=['GET'])
 @jwt_required()
