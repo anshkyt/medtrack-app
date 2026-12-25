@@ -1,93 +1,90 @@
-import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import './App.css';
-
+import React, { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Activity, CalendarDays, ChevronRight, LayoutDashboard, LogOut, Pill } from 'lucide-react';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import Medications from './pages/Medications';
-import Analytics from './pages/Analytics';
-import Navbar from './components/Navbar';
+import Tracker from './pages/Tracker';
+import { demoMode, loadTracker } from './services/tracker';
+import './App.css';
 
-function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [user, setUser] = useState(null);
+const links = [
+  { to: '/dashboard', label: 'Overview', Icon: LayoutDashboard },
+  { to: '/medications', label: 'Medications', Icon: Pill },
+  { to: '/analytics', label: 'Adherence', Icon: Activity }
+];
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const userData = localStorage.getItem('user');
-    
-    if (token && userData) {
-      setIsAuthenticated(true);
-      setUser(JSON.parse(userData));
+function readUser() {
+  try {
+    return localStorage.getItem('token') ? JSON.parse(localStorage.getItem('user')) : null;
+  } catch {
+    return null;
+  }
+}
+
+function Shell({ user, onLogout }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const refresh = useCallback(async () => {
+    try {
+      setData(await loadTracker());
+      setError('');
+    } catch (err) {
+      setError('MedTrack could not load your records. Try again or sign in again if your session expired.');
     }
   }, []);
 
-  const handleLogin = (token, userData) => {
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(userData));
-    setIsAuthenticated(true);
-    setUser(userData);
-  };
+  useEffect(() => { refresh(); }, [refresh]);
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setIsAuthenticated(false);
-    setUser(null);
-  };
-
-  return (
-    <Router>
-      <div className="App">
-        {isAuthenticated && <Navbar user={user} onLogout={handleLogout} />}
-        
-        <Routes>
-          <Route 
-            path="/login" 
-            element={
-              !isAuthenticated ? 
-                <Login onLogin={handleLogin} /> : 
-                <Navigate to="/dashboard" />
-            } 
-          />
-          <Route 
-            path="/register" 
-            element={
-              !isAuthenticated ? 
-                <Register onLogin={handleLogin} /> : 
-                <Navigate to="/dashboard" />
-            } 
-          />
-          <Route 
-            path="/dashboard" 
-            element={
-              isAuthenticated ? 
-                <Dashboard /> : 
-                <Navigate to="/login" />
-            } 
-          />
-          <Route 
-            path="/medications" 
-            element={
-              isAuthenticated ? 
-                <Medications /> : 
-                <Navigate to="/login" />
-            } 
-          />
-          <Route 
-            path="/analytics" 
-            element={
-              isAuthenticated ? 
-                <Analytics /> : 
-                <Navigate to="/login" />
-            } 
-          />
-          <Route path="/" element={<Navigate to="/dashboard" />} />
-        </Routes>
+  return <div className="app-shell">
+    <a className="skip-link" href="#content">Skip to content</a>
+    <aside className="sidebar">
+      <NavLink to="/dashboard" className="brand">
+        <span className="brand-icon"><Pill size={21} /></span><span>MedTrack<small>Medication tracker</small></span>
+      </NavLink>
+      <nav aria-label="Main navigation">
+        {links.map(({ to, label, Icon }) => <NavLink key={to} to={to}>
+          <Icon size={19} /><span>{label}</span><ChevronRight size={15} className="nav-arrow" />
+        </NavLink>)}
+      </nav>
+      <div className="profile">
+        <span className="avatar">{demoMode ? 'D' : user.username.slice(0, 1).toUpperCase()}</span>
+        <span><strong>{demoMode ? 'Demo workspace' : user.username}</strong><small>{demoMode ? 'Sample data' : 'Personal workspace'}</small></span>
+        {!demoMode && <button className="icon-button" title="Sign out" aria-label="Sign out" onClick={onLogout}><LogOut size={18} /></button>}
       </div>
-    </Router>
-  );
+    </aside>
+    <main id="content" className="workspace">
+      <header className="topbar"><span>My workspace</span><span><CalendarDays size={16} />{new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date())}</span></header>
+      <div className="content">
+        {demoMode && <p className="demo-note">Demo mode <span>·</span> Sample data and edits stay in this browser. Use fictional records here.</p>}
+        {error && <div role="alert" className="notice">{error} <button className="quiet-button" onClick={refresh}>Retry</button></div>}
+        {!data && !error && <p role="status">Loading your workspace…</p>}
+        {data && <Tracker data={data} refresh={refresh} />}
+      </div>
+    </main>
+  </div>;
 }
 
-export default App;
+export default function App() {
+  const [user, setUser] = useState(readUser);
+
+  function signIn(token, userData) {
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(userData));
+    setUser(userData);
+  }
+
+  function signOut() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setUser(null);
+  }
+
+  return <BrowserRouter>
+    {demoMode || user ? <Shell user={user} onLogout={signOut} /> :
+      <Routes>
+        <Route path="/login" element={<Login onLogin={signIn} />} />
+        <Route path="/register" element={<Register onLogin={signIn} />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>}
+  </BrowserRouter>;
+}

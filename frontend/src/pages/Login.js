@@ -33,17 +33,17 @@ function Login({ onLogin }) {
         <div className="auth-header">
           <Pill size={48} className="auth-icon" />
           <h1>MedTrack</h1>
-          <p>Never Miss a Dose</p>
+          <p>Sign in to your medication tracker</p>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
-          {error && <div className="error-message">{error}</div>}
+          {error && <div className="error-message" role="alert">{error}</div>}
           
           <div className="input-group">
             <Mail size={20} />
             <input
               type="email"
-              placeholder="Email"
+              placeholder="Email" aria-label="Email" autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -54,7 +54,7 @@ function Login({ onLogin }) {
             <Lock size={20} />
             <input
               type="password"
-              placeholder="Password"
+              placeholder="Password" aria-label="Password" autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -75,3 +75,4 @@ function Login({ onLogin }) {
 }
 
 export default Login;
+

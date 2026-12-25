@@ -46,17 +46,17 @@ function Register({ onLogin }) {
         <div className="auth-header">
           <Pill size={48} className="auth-icon" />
           <h1>Join MedTrack</h1>
-          <p>Start Managing Your Medications</p>
+          <p>Create your medication tracker account</p>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
-          {error && <div className="error-message">{error}</div>}
+          {error && <div className="error-message" role="alert">{error}</div>}
           
           <div className="input-group">
             <User size={20} />
             <input
               type="text"
-              placeholder="Username"
+              placeholder="Username" aria-label="Username" autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -67,7 +67,7 @@ function Register({ onLogin }) {
             <Mail size={20} />
             <input
               type="email"
-              placeholder="Email"
+              placeholder="Email" aria-label="Email" autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -78,7 +78,7 @@ function Register({ onLogin }) {
             <Lock size={20} />
             <input
               type="password"
-              placeholder="Password"
+              placeholder="Password" aria-label="Password" autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -90,7 +90,7 @@ function Register({ onLogin }) {
             <Lock size={20} />
             <input
               type="password"
-              placeholder="Confirm Password"
+              placeholder="Confirm password" aria-label="Confirm password" autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
@@ -111,3 +111,4 @@ function Register({ onLogin }) {
 }
 
 export default Register;
+

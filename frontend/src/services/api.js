@@ -79,3 +79,8 @@ export const getDashboard = async () => {
 };
 
 export default api;
+
+export const getDoseLogs = async () => {
+  const response = await api.get('/adherence/log');
+  return response.data;
+};
